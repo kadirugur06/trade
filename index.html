@@ -88,44 +88,48 @@
     }
 
     async function analyze() {
-      const raw = document.getElementById('ticker').value;
+      const raw = document.getElementById('ticker').value.trim();
       const ticker = normalizeSymbol(raw);
       const resultDiv = document.getElementById('result');
-      resultDiv.innerHTML = '<div class="card">Yükleniyor... (biraz sürebilir)</div>';
-
-      const proxies = [
-        'https://corsproxy.io/?',
-        'https://api.allorigins.win/raw?url='
-      ];
-
-      let data = null;
-      let lastError = '';
-
-      for (const proxy of proxies) {
-        try {
-          const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`;
-          const url = proxy + encodeURIComponent(target);
-          const res = await fetch(url, { mode: 'cors' });
-          if (!res.ok) throw new Error('Proxy hata');
-          data = await res.json();
-          if (data && data.chart && data.chart.result) break;
-        } catch (err) {
-          lastError = err.message;
-          continue;
-        }
-      }
+      resultDiv.innerHTML = '<div class="card">Yükleniyor...</div>';
 
       try {
-        if (!data || !data.chart || !data.chart.result || data.chart.result.length === 0) {
-          throw new Error('Veri alınamadı. Sembolü kontrol et veya AAPL dene.');
+        let closes = [];
+        let current = 0;
+
+        // Kripto → CoinGecko (en güvenilir)
+        if (ticker.endsWith('-USD')) {
+          const map = { 'BTC-USD': 'bitcoin', 'ETH-USD': 'ethereum', 'SOL-USD': 'solana' };
+          const id = map[ticker] || 'bitcoin';
+          const res = await fetch(`https://api.coingecko.com/api/v3/coins/${id}/market_chart?vs_currency=usd&days=365&interval=daily`);
+          if (!res.ok) throw new Error('CoinGecko hatası');
+          const json = await res.json();
+          closes = json.prices.map(p => p[1]);
+          current = closes[closes.length - 1];
+        } else {
+          // Hisse için Yahoo + proxy
+          let success = false;
+          const proxies = ['https://corsproxy.io/?', 'https://api.allorigins.win/raw?url='];
+          for (const p of proxies) {
+            try {
+              const target = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=1d&range=1y`;
+              const res = await fetch(p + encodeURIComponent(target));
+              if (!res.ok) continue;
+              const data = await res.json();
+              if (data.chart && data.chart.result) {
+                const quotes = data.chart.result[0].indicators.quote[0];
+                closes = quotes.close.filter(c => c != null);
+                current = closes[closes.length - 1];
+                success = true;
+                break;
+              }
+            } catch (e) { continue; }
+          }
+          if (!success) throw new Error('Hisse verisi şu an alınamıyor. BTC-USD veya ETH-USD dene.');
         }
 
-        const result = data.chart.result[0];
-        const quotes = result.indicators.quote[0];
-        const closes = quotes.close.filter(c => c != null);
         if (closes.length < 20) throw new Error('Yeterli veri yok');
 
-        const current = closes[closes.length - 1];
         const sma20 = average(closes.slice(-20));
         const sma50 = average(closes.slice(-50));
         const rsi = calculateRSI(closes, 14);
@@ -155,11 +159,11 @@
       } catch (e) {
         resultDiv.innerHTML = `<div class="card" style="color:#fca5a5;">
           Hata: ${e.message}<br><br>
-          Önerilen semboller:<br>
-          • AAPL, MSFT, TSLA<br>
-          • BTC-USD, ETH-USD<br>
-          • GC=F (altın)<br>
-          • EURUSD=X
+          <strong>Şimdilik en iyi çalışanlar:</strong><br>
+          • BTC-USD<br>
+          • ETH-USD<br>
+          • SOL-USD<br><br>
+          Hisse senetleri bazı cihazlarda engelleniyor.
         </div>`;
       }
     }
