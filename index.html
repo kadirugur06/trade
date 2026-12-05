@@ -57,7 +57,7 @@
       font-size: 13px;
       margin-top: 20px;
     }
-    canvas { width: 100% !important; height: 200px !important; margin-top: 12px; }
+    canvas { width: 100% !important; height: 280px !important; margin-top: 16px; background: #0f172a; border-radius: 12px; }
   </style>
 </head>
 <body>
@@ -160,36 +160,41 @@
         `;
 
         // Grafik çiz
-        const labels = closes.slice(-100).map((_, i) => i);
-        const priceData = closes.slice(-100);
-        const sma20Data = [];
-        const sma50Data = [];
-        for (let i = 0; i < priceData.length; i++) {
-          const start20 = Math.max(0, i - 19);
-          sma20Data.push(average(priceData.slice(start20, i + 1)));
-          const start50 = Math.max(0, i - 49);
-          sma50Data.push(average(priceData.slice(start50, i + 1)));
-        }
-
-        new Chart(document.getElementById('chart'), {
-          type: 'line',
-          data: {
-            labels: labels,
-            datasets: [
-              { label: 'Fiyat', data: priceData, borderColor: '#60a5fa', tension: 0.1, pointRadius: 0 },
-              { label: 'SMA20', data: sma20Data, borderColor: '#f97316', tension: 0.1, pointRadius: 0 },
-              { label: 'SMA50', data: sma50Data, borderColor: '#22c55e', tension: 0.1, pointRadius: 0 }
-            ]
-          },
-          options: {
-            responsive: true,
-            plugins: { legend: { labels: { color: '#e2e8f0' } } },
-            scales: {
-              x: { display: false },
-              y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
-            }
+        setTimeout(() => {
+          if (typeof Chart === 'undefined') {
+            document.getElementById('chart').outerHTML = '<p style="color:#fca5a5; margin-top:12px;">Grafik kütüphanesi yüklenemedi. İnternet bağlantını kontrol et.</p>';
+            return;
           }
-        });
+          const labels = closes.slice(-100).map((_, i) => '');
+          const priceData = closes.slice(-100);
+          const sma20Data = [];
+          const sma50Data = [];
+          for (let i = 0; i < priceData.length; i++) {
+            sma20Data.push(average(priceData.slice(Math.max(0, i - 19), i + 1)));
+            sma50Data.push(average(priceData.slice(Math.max(0, i - 49), i + 1)));
+          }
+
+          new Chart(document.getElementById('chart'), {
+            type: 'line',
+            data: {
+              labels: labels,
+              datasets: [
+                { label: 'Fiyat', data: priceData, borderColor: '#60a5fa', borderWidth: 2, tension: 0.1, pointRadius: 0 },
+                { label: 'SMA20', data: sma20Data, borderColor: '#f97316', borderWidth: 1.5, tension: 0.1, pointRadius: 0 },
+                { label: 'SMA50', data: sma50Data, borderColor: '#22c55e', borderWidth: 1.5, tension: 0.1, pointRadius: 0 }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { labels: { color: '#e2e8f0', font: { size: 12 } } } },
+              scales: {
+                x: { display: false },
+                y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+              }
+            }
+          });
+        }, 100);
       } catch (e) {
         resultDiv.innerHTML = `<div class="card" style="color:#fca5a5;">
           Hata: ${e.message}<br><br>
