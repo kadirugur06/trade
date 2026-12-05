@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Trade Analiz</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TradeAnaliz">
+  <link rel="apple-touch-icon" href="icon.png">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px;
+      padding-bottom: 80px;
+    }
+    h1 { font-size: 22px; margin-bottom: 8px; }
+    .subtitle { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+    .card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      font-size: 16px;
+      margin-bottom: 12px;
+    }
+    input, select { background: #334155; color: white; }
+    button {
+      background: #3b82f6;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { opacity: 0.8; }
+    .signal { font-size: 28px; font-weight: bold; text-align: center; padding: 12px; border-radius: 12px; }
+    .AL { background: #166534; }
+    .SAT { background: #991b1b; }
+    .BEKLE { background: #854d0e; }
+    .metric { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; }
+    .warning {
+      background: #7c2d12;
+      color: #fed7aa;
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      margin-top: 20px;
+    }
+    canvas { width: 100% !important; height: 200px !important; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Trade Analiz</h1>
+  <p class="subtitle">Teknik tarama + simülasyon (eğitim amaçlı)</p>
+
+  <div class="card">
+    <input type="text" id="ticker" placeholder="Hisse veya kripto (ör: AAPL, BTC-USD)" value="AAPL">
+    <button onclick="analyze()">Analiz Et</button>
+  </div>
+
+  <div id="result"></div>
+
+  <div class="warning">
+    Bu uygulama yatırım tavsiyesi değildir. Gerçek para ile işlem yapmadan önce kendi araştırmanızı yapın. Risk yüksektir.
+  </div>
+
+  <script>
+    async function analyze() {
+      const ticker = document.getElementById('ticker').value.trim().toUpperCase();
+      const resultDiv = document.getElementById('result');
+      resultDiv.innerHTML = '<div class="card">Yükleniyor...</div>';
+
+      try {
+        // Yahoo Finance unofficial endpoint (çalışabilir, bazen engellenir)
+        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=1d&range=1y`;
+        const res = await fetch(url);
+        const data = await res.json();
+        
+        if (!data.chart || !data.chart.result) {
+          throw new Error("Veri alınamadı");
+        }
+
+        const result = data.chart.result[0];
+        const quotes = result.indicators.quote[0];
+        const closes = quotes.close.filter(c => c !== null);
+        const current = closes[closes.length - 1];
+
+        // Basit hesaplamalar
+        const sma20 = average(closes.slice(-20));
+        const sma50 = average(closes.slice(-50));
+        const rsi = calculateRSI(closes, 14);
+        
+        const recentHigh = Math.max(...closes.slice(-20));
+        const recentLow = Math.min(...closes.slice(-20));
+
+        let signal = "BEKLE";
+        let reasons = [];
+        if (rsi < 30) { signal = "AL"; reasons.push("RSI aşırı satım"); }
+        else if (rsi > 70) { signal = "SAT"; reasons.push("RSI aşırı alım"); }
+        if (current > sma20 && sma20 > sma50) { reasons.push("Trend yukarı"); if(signal!=="SAT") signal="AL"; }
+        else if (current < sma20) { reasons.push("Trend zayıf"); if(signal!=="AL") signal="SAT"; }
+
+        resultDiv.innerHTML = `
+          <div class="card">
+            <div class="signal ${signal}">${signal}</div>
+            <div class="metric"><span>Fiyat</span><strong>$${current.toFixed(2)}</strong></div>
+            <div class="metric"><span>SMA20</span><strong>$${sma20.toFixed(2)}</strong></div>
+            <div class="metric"><span>SMA50</span><strong>$${sma50.toFixed(2)}</strong></div>
+            <div class="metric"><span>RSI(14)</span><strong>${rsi.toFixed(1)}</strong></div>
+            <div class="metric"><span>Destek</span><strong>$${recentLow.toFixed(2)}</strong></div>
+            <div class="metric"><span>Direnç</span><strong>$${recentHigh.toFixed(2)}</strong></div>
+            <p style="margin-top:12px; color:#94a3b8; font-size:14px;">${reasons.join(" • ") || "Nötr"}</p>
+          </div>
+        `;
+      } catch (e) {
+        resultDiv.innerHTML = `<div class="card" style="color:#fca5a5;">Hata: ${e.message}<br>İnternet bağlantını kontrol et veya başka bir sembol dene (AAPL, MSFT, BTC-USD).</div>`;
+      }
+    }
+
+    function average(arr) {
+      return arr.reduce((a,b)=>a+b,0) / arr.length;
+    }
+
+    function calculateRSI(closes, period=14) {
+      if (closes.length < period + 1) return 50;
+      let gains = 0, losses = 0;
+      for (let i = closes.length - period; i < closes.length; i++) {
+        const diff = closes[i] - closes[i-1];
+        if (diff > 0) gains += diff;
+        else losses -= diff;
+      }
+      const rs = gains / (losses || 1);
+      return 100 - (100 / (1 + rs));
+    }
+
+    // PWA kaydı
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(()=>{});
+    }
+  </script>
+</body>
+</html>
