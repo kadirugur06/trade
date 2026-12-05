@@ -75,27 +75,41 @@
   </div>
 
   <script>
+    function normalizeSymbol(input) {
+      let s = input.trim().toUpperCase().replace(/\s+/g, '');
+      // Yaygın düzeltmeler
+      if (s === 'XAUSD' || s === 'XAUUSD' || s === 'GOLD' || s === 'ALTIN') return 'GC=F';
+      if (s === 'EURUSD' || s === 'EUR/USD') return 'EURUSD=X';
+      if (s === 'GBPUSD' || s === 'GBP/USD') return 'GBPUSD=X';
+      if (s === 'USDTRY' || s === 'USD/TRY') return 'USDTRY=X';
+      if (s === 'BTC' || s === 'BITCOIN') return 'BTC-USD';
+      if (s === 'ETH' || s === 'ETHEREUM') return 'ETH-USD';
+      if (s === 'SOL') return 'SOL-USD';
+      return s;
+    }
+
     async function analyze() {
-      const ticker = document.getElementById('ticker').value.trim().toUpperCase();
+      let raw = document.getElementById('ticker').value;
+      const ticker = normalizeSymbol(raw);
       const resultDiv = document.getElementById('result');
       resultDiv.innerHTML = '<div class="card">Yükleniyor...</div>';
 
       try {
-        // Yahoo Finance unofficial endpoint (çalışabilir, bazen engellenir)
-        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=1d&range=1y`;
+        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`;
         const res = await fetch(url);
+        if (!res.ok) throw new Error("Sunucu hatası");
         const data = await res.json();
         
-        if (!data.chart || !data.chart.result) {
-          throw new Error("Veri alınamadı");
+        if (!data.chart || !data.chart.result || data.chart.result.length === 0) {
+          throw new Error("Sembol bulunamadı");
         }
 
         const result = data.chart.result[0];
         const quotes = result.indicators.quote[0];
-        const closes = quotes.close.filter(c => c !== null);
-        const current = closes[closes.length - 1];
+        const closes = quotes.close.filter(c => c !== null && c !== undefined);
+        if (closes.length < 20) throw new Error("Yeterli veri yok");
 
-        // Basit hesaplamalar
+        const current = closes[closes.length - 1];
         const sma20 = average(closes.slice(-20));
         const sma50 = average(closes.slice(-50));
         const rsi = calculateRSI(closes, 14);
@@ -113,6 +127,7 @@
         resultDiv.innerHTML = `
           <div class="card">
             <div class="signal ${signal}">${signal}</div>
+            <div class="metric"><span>Sembol</span><strong>${ticker}</strong></div>
             <div class="metric"><span>Fiyat</span><strong>$${current.toFixed(2)}</strong></div>
             <div class="metric"><span>SMA20</span><strong>$${sma20.toFixed(2)}</strong></div>
             <div class="metric"><span>SMA50</span><strong>$${sma50.toFixed(2)}</strong></div>
@@ -122,6 +137,17 @@
             <p style="margin-top:12px; color:#94a3b8; font-size:14px;">${reasons.join(" • ") || "Nötr"}</p>
           </div>
         `;
+      } catch (e) {
+        resultDiv.innerHTML = `<div class="card" style="color:#fca5a5;">
+          Hata: ${e.message}<br><br>
+          Deneyebileceğin semboller:<br>
+          • Hisse: AAPL, MSFT, TSLA<br>
+          • Kripto: BTC-USD, ETH-USD<br>
+          • Altın: GC=F veya XAUUSD=X<br>
+          • Döviz: EURUSD=X, USDTRY=X
+        </div>`;
+      }
+    }
       } catch (e) {
         resultDiv.innerHTML = `<div class="card" style="color:#fca5a5;">Hata: ${e.message}<br>İnternet bağlantını kontrol et veya başka bir sembol dene (AAPL, MSFT, BTC-USD).</div>`;
       }
