@@ -95,7 +95,8 @@
       resultDiv.innerHTML = '<div class="card">Yükleniyor...</div>';
 
       try {
-        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`;
+        const proxy = 'https://corsproxy.io/?';
+        const url = proxy + encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1y`);
         const res = await fetch(url);
         if (!res.ok) throw new Error("Sunucu hatası");
         const data = await res.json();

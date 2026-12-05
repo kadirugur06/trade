@@ -1,6 +1,7 @@
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open('v1').then(cache => cache.addAll(['./index.html', './manifest.json'])));
-});
-self.addEventListener('fetch', e => {
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+// Servis worker geçici olarak devre dışı (fetch sorunlarını önlemek için)
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', () => self.clients.claim());
+self.addEventListener('fetch', (e) => {
+  // Doğrudan network'e bırak
+  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });
