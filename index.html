@@ -144,6 +144,18 @@
         if (current > sma20 && sma20 > sma50) { reasons.push("Trend yukarı"); if (signal !== "SAT") signal = "AL"; }
         else if (current < sma20) { reasons.push("Trend zayıf"); if (signal !== "AL") signal = "SAT"; }
 
+        // Basit formasyon tespiti
+        let formation = "";
+        const last30 = closes.slice(-30);
+        if (last30.length >= 30) {
+          const max1 = Math.max(...last30.slice(0, 15));
+          const max2 = Math.max(...last30.slice(15));
+          if (Math.abs(max1 - max2) / max1 < 0.03) formation = "Olası Çift Tepe";
+          const min1 = Math.min(...last30.slice(0, 15));
+          const min2 = Math.min(...last30.slice(15));
+          if (Math.abs(min1 - min2) / min1 < 0.03) formation = "Olası Çift Dip";
+        }
+
         resultDiv.innerHTML = `
           <div class="card">
             <div class="signal ${signal}">${signal}</div>
@@ -155,6 +167,7 @@
             <div class="metric"><span>Destek</span><strong>$${recentLow.toFixed(2)}</strong></div>
             <div class="metric"><span>Direnç</span><strong>$${recentHigh.toFixed(2)}</strong></div>
             <p style="margin-top:12px; color:#94a3b8; font-size:14px;">${reasons.join(" • ") || "Nötr"}</p>
+            ${formation ? `<p style="margin-top:8px; color:#c084fc; font-size:13px;">Formasyon: ${formation}</p>` : ''}
             <canvas id="chart"></canvas>
           </div>
         `;
@@ -174,6 +187,22 @@
             sma50Data.push(average(priceData.slice(Math.max(0, i - 49), i + 1)));
           }
 
+          const supportLine = Array(priceData.length).fill(recentLow);
+          const resistanceLine = Array(priceData.length).fill(recentHigh);
+
+          // Basit trend çizgisi (son 40 barın en düşük noktasından bugüne)
+          const lookback = Math.min(40, priceData.length);
+          const recentSlice = priceData.slice(-lookback);
+          const minIdx = recentSlice.indexOf(Math.min(...recentSlice));
+          const trendLine = Array(priceData.length).fill(null);
+          const startIdx = priceData.length - lookback + minIdx;
+          const startPrice = priceData[startIdx];
+          const endPrice = priceData[priceData.length - 1];
+          for (let i = startIdx; i < priceData.length; i++) {
+            const progress = (i - startIdx) / (priceData.length - 1 - startIdx || 1);
+            trendLine[i] = startPrice + (endPrice - startPrice) * progress;
+          }
+
           new Chart(document.getElementById('chart'), {
             type: 'line',
             data: {
@@ -181,7 +210,10 @@
               datasets: [
                 { label: 'Fiyat', data: priceData, borderColor: '#60a5fa', borderWidth: 2, tension: 0.1, pointRadius: 0 },
                 { label: 'SMA20', data: sma20Data, borderColor: '#f97316', borderWidth: 1.5, tension: 0.1, pointRadius: 0 },
-                { label: 'SMA50', data: sma50Data, borderColor: '#22c55e', borderWidth: 1.5, tension: 0.1, pointRadius: 0 }
+                { label: 'SMA50', data: sma50Data, borderColor: '#22c55e', borderWidth: 1.5, tension: 0.1, pointRadius: 0 },
+                { label: 'Destek', data: supportLine, borderColor: '#22c55e', borderWidth: 1, borderDash: [5, 5], pointRadius: 0 },
+                { label: 'Direnç', data: resistanceLine, borderColor: '#ef4444', borderWidth: 1, borderDash: [5, 5], pointRadius: 0 },
+                { label: 'Trend', data: trendLine, borderColor: '#a855f7', borderWidth: 2, borderDash: [8, 4], pointRadius: 0 }
               ]
             },
             options: {
